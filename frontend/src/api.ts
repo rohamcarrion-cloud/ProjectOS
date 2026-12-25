@@ -1,4 +1,12 @@
-import type { FocusItem, Tag, Task, TasksPayload, TodayPayload } from './types'
+import type {
+  FocusItem,
+  Note,
+  NotesPayload,
+  Tag,
+  Task,
+  TasksPayload,
+  TodayPayload,
+} from './types'
 
 async function readError(response: Response): Promise<string> {
   try {
@@ -106,6 +114,48 @@ export function addTagToTask(id: number, name: string): Promise<Task> {
 
 export function removeTagFromTask(id: number, tagId: number): Promise<Task> {
   return request<Task>(`/api/tasks/${id}/tags/${tagId}`, {
+    method: 'DELETE',
+  })
+}
+
+export function fetchNotes(): Promise<NotesPayload> {
+  return request<NotesPayload>('/api/notes')
+}
+
+export function createNote(
+  title: string,
+  body: string,
+  tags: string[],
+): Promise<Note> {
+  return request<Note>('/api/notes', {
+    method: 'POST',
+    body: JSON.stringify({ title, body, tags }),
+  })
+}
+
+export function updateNote(
+  id: number,
+  patch: { title?: string; body?: string; tags?: string[] },
+): Promise<Note> {
+  return request<Note>(`/api/notes/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify(patch),
+  })
+}
+
+export function deleteNote(id: number): Promise<void> {
+  return request<void>(`/api/notes/${id}`, { method: 'DELETE' })
+}
+
+export function addTagToNote(id: number, name: string): Promise<Note> {
+  return request<Note>(`/api/notes/${id}/tags`, {
+    method: 'POST',
+    body: JSON.stringify({ name }),
+  })
+}
+
+export function removeTagFromNote(id: number, tagId: number): Promise<Note> {
+  return request<Note>(`/api/notes/${id}/tags/${tagId}`, {
     method: 'DELETE',
   })
 }
