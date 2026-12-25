@@ -1,12 +1,12 @@
--- ProjectOS schema for the current slice (Today and Tasks).
+-- ProjectOS schema for the current slice (Today, Tasks, and Notes).
 --
--- Later modules should add their own tables (notes, links) and
+-- Later modules should add their own tables (links) and
 -- their own junction tables that point at the shared `tags` table.
 -- Search can then query across those tables. Do not add those tables yet.
 
 PRAGMA foreign_keys = ON;
 
--- Shared vocabulary. Today and Tasks use this now; Notes and Links can reuse it.
+-- Shared vocabulary. Today, Tasks, and Notes use this now; Links can reuse it.
 -- `name` is the spelling shown in the UI. `name_key` is the Unicode casefolded
 -- form used for identity, so École and école are the same tag.
 CREATE TABLE IF NOT EXISTS tags (
@@ -57,5 +57,26 @@ CREATE TABLE IF NOT EXISTS task_tags (
     tag_id INTEGER NOT NULL,
     PRIMARY KEY (task_id, tag_id),
     FOREIGN KEY (task_id) REFERENCES tasks (id) ON DELETE CASCADE,
+    FOREIGN KEY (tag_id) REFERENCES tags (id) ON DELETE CASCADE
+);
+
+-- Personal notes. Each row has a title and a body.
+CREATE TABLE IF NOT EXISTS notes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    body TEXT NOT NULL DEFAULT '',
+    position INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_notes_position
+    ON notes (position, id);
+
+CREATE TABLE IF NOT EXISTS note_tags (
+    note_id INTEGER NOT NULL,
+    tag_id INTEGER NOT NULL,
+    PRIMARY KEY (note_id, tag_id),
+    FOREIGN KEY (note_id) REFERENCES notes (id) ON DELETE CASCADE,
     FOREIGN KEY (tag_id) REFERENCES tags (id) ON DELETE CASCADE
 );

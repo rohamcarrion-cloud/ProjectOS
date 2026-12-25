@@ -10,6 +10,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.db import init_db
+from app.routes.notes import router as notes_router
 from app.routes.tasks import router as tasks_router
 from app.routes.today import router as today_router
 
@@ -37,6 +38,7 @@ app.add_middleware(
 
 app.include_router(today_router)
 app.include_router(tasks_router)
+app.include_router(notes_router)
 
 
 @app.get("/api/health")

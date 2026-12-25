@@ -1,8 +1,8 @@
 # Architecture
 
-ProjectOS is a local-first personal command center. This document describes the slice that exists now: the **Today** home view, its daily focus list, the **Tasks** list, and tags.
+ProjectOS is a local-first personal command center. This document describes the slice that exists now: the **Today** home view, its daily focus list, the **Tasks** list, **Notes**, and tags.
 
-Later modules (Notes, Links, Search) are not implemented. The folders and schema are shaped so those modules can be added without rewriting Today or Tasks.
+Later modules (Links, Search) are not implemented. The folders and schema are shaped so those modules can be added without rewriting Today, Tasks, or Notes.
 
 ## What runs where
 
@@ -36,6 +36,7 @@ backend/
     routes/
       today.py       Today endpoints
       tasks.py       Tasks endpoints
+      notes.py       Notes endpoints
   tests/             API and tag tests
   data/              SQLite file (created at runtime)
 
@@ -44,7 +45,8 @@ frontend/
     App.tsx          navigation and which page to show
     TodayPage.tsx    Today screen
     TasksPage.tsx    Tasks screen
-    api.ts           fetch wrappers for the Today and Tasks APIs
+    NotesPage.tsx    Notes screen
+    api.ts           fetch wrappers for the Today, Tasks, and Notes APIs
     types.ts         TypeScript shapes matching the API
     localDate.ts     browser-local YYYY-MM-DD
 ```
@@ -53,15 +55,17 @@ When a later module is built, it should get its own route file under `backend/ap
 
 ## Navigation
 
-The React app has two pages. Today is the default. Tasks is at `#/tasks`. The hash is enough for this local app: there is no client-side router, and a reload of `#/tasks` opens Tasks again. Switching pages does not change the API; each page loads its own list.
+The React app has three pages. Today is the default. Tasks is at `#/tasks`. Notes is at `#/notes`. The hash is enough for this local app: there is no client-side router, and a reload of `#/notes` opens Notes again. Switching pages does not change the API; each page loads its own list.
 
 ## Data model
 
-Five tables exist today.
+Seven tables exist today.
 
 **`focus_items`** is the daily focus list. Each row has a title, a calendar `focus_date` (`YYYY-MM-DD`), a completed flag, and a position on that day.
 
 **`tasks`** is the standing task list. Each row has a title, a completed flag, and a position. A task is not tied to a calendar day.
+
+**`notes`** is the note list. Each row has a title, a body, and a position. A note is not tied to a calendar day, and it has no completed flag.
 
 **`tags`** is the shared tag vocabulary. Each row stores the display `name` and a Unicode casefolded `name_key`. Identity uses `name_key`, so `Project` and `project` are the same tag, and so are `École` and `école`. The first spelling that is stored is kept.
 
@@ -69,7 +73,9 @@ Five tables exist today.
 
 **`task_tags`** links a task to the same `tags` table. A tag created on Today can be reused on a task, and the other way around.
 
-Later modules should add their own item tables and their own junction tables, for example `note_tags` and `link_tags`, all pointing at `tags`. Search can then look across those tables. Those tables are not created yet.
+**`note_tags`** links a note to the same `tags` table. A tag created on Today or Tasks can be reused on a note.
+
+Later modules should add their own item tables and their own junction tables, for example `link_tags`, all pointing at `tags`. Search can then look across those tables. Those tables are not created yet.
 
 ## How a Today action moves
 
@@ -100,7 +106,7 @@ The API also accepts a missing date and uses the server's local date. The UI alw
 - Add: `POST /api/today/items/{id}/tags` with `{ name }`. Same get-or-create path as create.
 - Remove: `DELETE /api/today/items/{id}/tags/{tag_id}`. This deletes the junction row only.
 
-`GET /api/tags` returns the shared vocabulary. The Today form and the Tasks form both use it as tag suggestions. Search is not built; this endpoint is only the tag list.
+`GET /api/tags` returns the shared vocabulary. The Today form, the Tasks form, and the Notes form all use it as tag suggestions. Search is not built; this endpoint is only the tag list.
 
 ## How a Tasks action moves
 
@@ -131,18 +137,47 @@ Tasks and Today lists stay separate. Creating a task does not add a focus item, 
 - Add: `POST /api/tasks/{id}/tags` with `{ name }`. Same get-or-create path as create.
 - Remove: `DELETE /api/tasks/{id}/tags/{tag_id}`. This deletes the `task_tags` row only. The tag can still sit on a focus item.
 
+## How a Notes action moves
+
+### Load Notes
+
+1. The Notes page calls `GET /api/notes` and `GET /api/tags`.
+2. FastAPI reads every `notes` row, ordered by position, and for each note reads its tags through `note_tags`.
+3. The JSON response is `{ items }`. Each note includes its title, body, and tag list.
+4. React renders the list. A reload repeats the same read, so the SQLite file is the source of truth.
+
+Notes, Tasks, and Today lists stay separate. Creating a note does not add a task or a focus item.
+
+### Create a note
+
+1. The form posts `POST /api/notes` with `{ title, body, tags }`. The body may be empty.
+2. FastAPI inserts a `notes` row at the next position.
+3. For each tag name, `tags.py` uses the same conflict-safe get-or-create path as Today and Tasks, then inserts a `note_tags` row.
+4. The created note, including tags, is returned. The UI reloads Notes from the API.
+
+### Edit or remove
+
+- Edit title or body: `PATCH /api/notes/{id}` with `title` and/or `body`.
+- Replace the whole tag set in the same PATCH by sending `tags`.
+- Remove: `DELETE /api/notes/{id}`. SQLite `ON DELETE CASCADE` removes that note's `note_tags` rows. Unused tag names stay in `tags` so they can be reused.
+
+### Add or remove one tag
+
+- Add: `POST /api/notes/{id}/tags` with `{ name }`. Same get-or-create path as create.
+- Remove: `DELETE /api/notes/{id}/tags/{tag_id}`. This deletes the `note_tags` row only. The tag can still sit on a focus item or a task.
+
 ## Request path inside the backend
 
-1. `main.py` starts FastAPI and calls `init_db()`, which runs `schema.sql` if the tables are missing. An existing Today database picks up the new `tasks` and `task_tags` tables on the next start. `migrate_tag_keys()` also upgrades an older `tags` table to Unicode `name_key` identity, remapping both `focus_item_tags` and `task_tags` when duplicate spellings are merged.
+1. `main.py` starts FastAPI and calls `init_db()`, which runs `schema.sql` if the tables are missing. An existing Today or Tasks database picks up the new `notes` and `note_tags` tables on the next start. `migrate_tag_keys()` also upgrades an older `tags` table to Unicode `name_key` identity, remapping `focus_item_tags`, `task_tags`, and `note_tags` when duplicate spellings are merged.
 2. Each request gets a SQLite connection from `get_db()`. Foreign keys are turned on, and WAL mode lets reads overlap. The connection commits if the handler succeeds and rolls back if it raises. Connections are opened with `check_same_thread=False` because FastAPI may open, use, and close a sync dependency on different worker threads. Each request still has its own connection.
-3. `routes/today.py` and `routes/tasks.py` validate input with the models in `schemas.py`, then read or write SQLite.
-4. Tag rules live in `tags.py`. Today writes `focus_item_tags`; Tasks writes `task_tags`. Both attach names from the shared `tags` table.
+3. `routes/today.py`, `routes/tasks.py`, and `routes/notes.py` validate input with the models in `schemas.py`, then read or write SQLite.
+4. Tag rules live in `tags.py`. Today writes `focus_item_tags`; Tasks writes `task_tags`; Notes writes `note_tags`. All three attach names from the shared `tags` table.
 
 The database path is `backend/data/projectos.db`. Tests set `PROJECTOS_DB` to a temporary file so they do not touch the development database.
 
 ## What this slice does not do
 
-- No Notes, Links, or Search UI or API
+- No Links or Search UI or API
 - No accounts, sync, or hosted services
 - No automatic SQLite backups
 - No JSON export or import

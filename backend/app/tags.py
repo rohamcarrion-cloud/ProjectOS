@@ -2,7 +2,8 @@
 
 Tags live in one table so later modules can reuse the same names.
 Today attaches tags through focus_item_tags. Tasks attaches them
-through task_tags. Both junction tables use the helpers below.
+through task_tags. Notes attaches them through note_tags.
+All three junction tables use the helpers below.
 """
 
 from __future__ import annotations
@@ -16,6 +17,7 @@ MAX_TAG_LENGTH = 40
 # Values are fixed strings from this file, never request input.
 _FOCUS_ITEM_TAGS = ("focus_item_tags", "focus_item_id")
 _TASK_TAGS = ("task_tags", "task_id")
+_NOTE_TAGS = ("note_tags", "note_id")
 
 
 class TagError(ValueError):
@@ -189,3 +191,25 @@ def detach_tag_from_task(
     connection: sqlite3.Connection, task_id: int, tag_id: int
 ) -> bool:
     return _detach_tag(connection, _TASK_TAGS, task_id, tag_id)
+
+
+def tags_for_note(connection: sqlite3.Connection, note_id: int) -> list[dict]:
+    return _tags_for(connection, _NOTE_TAGS, note_id)
+
+
+def attach_tag_to_note(
+    connection: sqlite3.Connection, note_id: int, raw_name: str
+) -> dict:
+    return _attach_tag(connection, _NOTE_TAGS, note_id, raw_name)
+
+
+def set_note_tags(
+    connection: sqlite3.Connection, note_id: int, names: list[str]
+) -> list[dict]:
+    return _set_tags(connection, _NOTE_TAGS, note_id, names)
+
+
+def detach_tag_from_note(
+    connection: sqlite3.Connection, note_id: int, tag_id: int
+) -> bool:
+    return _detach_tag(connection, _NOTE_TAGS, note_id, tag_id)

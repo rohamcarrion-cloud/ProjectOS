@@ -1,11 +1,18 @@
 import { useEffect, useState } from 'react'
+import NotesPage from './NotesPage'
 import TasksPage from './TasksPage'
 import TodayPage from './TodayPage'
 
-type View = 'today' | 'tasks'
+type View = 'today' | 'tasks' | 'notes'
 
 function viewFromHash(): View {
-  return window.location.hash === '#/tasks' ? 'tasks' : 'today'
+  if (window.location.hash === '#/tasks') {
+    return 'tasks'
+  }
+  if (window.location.hash === '#/notes') {
+    return 'notes'
+  }
+  return 'today'
 }
 
 export default function App() {
@@ -20,7 +27,15 @@ export default function App() {
   }, [])
 
   useEffect(() => {
-    document.title = view === 'tasks' ? 'ProjectOS · Tasks' : 'ProjectOS · Today'
+    if (view === 'tasks') {
+      document.title = 'ProjectOS · Tasks'
+      return
+    }
+    if (view === 'notes') {
+      document.title = 'ProjectOS · Notes'
+      return
+    }
+    document.title = 'ProjectOS · Today'
   }, [view])
 
   return (
@@ -40,8 +55,17 @@ export default function App() {
         >
           Tasks
         </a>
+        <a
+          href="#/notes"
+          className={view === 'notes' ? 'nav-link current' : 'nav-link'}
+          data-testid="nav-notes"
+        >
+          Notes
+        </a>
       </nav>
-      {view === 'tasks' ? <TasksPage /> : <TodayPage />}
+      {view === 'tasks' ? <TasksPage /> : null}
+      {view === 'notes' ? <NotesPage /> : null}
+      {view === 'today' ? <TodayPage /> : null}
     </main>
   )
 }

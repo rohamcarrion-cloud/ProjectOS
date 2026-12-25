@@ -34,7 +34,8 @@ body {
 }
 
 button,
-input {
+input,
+textarea {
   font: inherit;
 }
 
@@ -126,7 +127,9 @@ input {
 }
 
 .field input,
+.field textarea,
 .title-edit,
+.body-edit,
 .tag-form input {
   width: 100%;
   border: 1px solid var(--line);
@@ -134,6 +137,13 @@ input {
   padding: 10px 12px;
   background: #fff;
   color: var(--text);
+}
+
+.field textarea,
+.body-edit {
+  resize: vertical;
+  min-height: 96px;
+  line-height: 1.45;
 }
 
 .composer button,
@@ -185,6 +195,31 @@ input {
   grid-template-columns: auto 1fr auto;
   gap: 10px;
   align-items: center;
+}
+
+.note-main {
+  grid-template-columns: 1fr auto;
+}
+
+.note-body {
+  display: block;
+  width: 100%;
+  margin-top: 10px;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  text-align: left;
+  color: inherit;
+  white-space: pre-wrap;
+  cursor: text;
+}
+
+.note-body.empty-body {
+  color: var(--muted);
+}
+
+.body-edit {
+  margin-top: 10px;
 }
 
 .title {
@@ -248,8 +283,16 @@ input {
     grid-template-columns: auto 1fr;
   }
 
+  .note-main {
+    grid-template-columns: 1fr;
+  }
+
   .danger {
     grid-column: 2;
     justify-self: start;
+  }
+
+  .note-main .danger {
+    grid-column: 1;
   }
 }

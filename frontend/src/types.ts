@@ -32,3 +32,17 @@ export type Task = {
 export type TasksPayload = {
   items: Task[]
 }
+
+export type Note = {
+  id: number
+  title: string
+  body: string
+  position: number
+  tags: Tag[]
+  created_at: string
+  updated_at: string
+}
+
+export type NotesPayload = {
+  items: Note[]
+}

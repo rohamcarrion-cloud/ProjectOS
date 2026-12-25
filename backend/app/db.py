@@ -81,6 +81,7 @@ def _merge_duplicate_tag(
         connection, "focus_item_tags", "focus_item_id", keep_id, drop_id
     )
     _remap_tag_links(connection, "task_tags", "task_id", keep_id, drop_id)
+    _remap_tag_links(connection, "note_tags", "note_id", keep_id, drop_id)
     connection.execute("DELETE FROM tags WHERE id = ?", (drop_id,))
 
 

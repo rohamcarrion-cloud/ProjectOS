@@ -1,1 +1,1 @@
-"""HTTP route modules. Today lives in today.py; Tasks lives in tasks.py."""
+"""HTTP route modules. Today lives in today.py; Tasks in tasks.py; Notes in notes.py."""
