@@ -44,6 +44,30 @@ input {
   padding: 40px 0 64px;
 }
 
+.nav {
+  display: flex;
+  gap: 8px;
+  margin: 0 0 24px;
+}
+
+.nav-link {
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-decoration: none;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 6px 14px;
+  background: var(--panel);
+}
+
+.nav-link.current {
+  color: var(--accent-text);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
 .header h1 {
   margin: 0;
   font-size: 3rem;

@@ -18,3 +18,17 @@ export type TodayPayload = {
   date: string
   items: FocusItem[]
 }
+
+export type Task = {
+  id: number
+  title: string
+  completed: boolean
+  position: number
+  tags: Tag[]
+  created_at: string
+  updated_at: string
+}
+
+export type TasksPayload = {
+  items: Task[]
+}

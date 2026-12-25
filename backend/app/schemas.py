@@ -1,4 +1,4 @@
-"""Request and response shapes for the Today API."""
+"""Request and response shapes for the Today and Tasks APIs."""
 
 from __future__ import annotations
 
@@ -58,3 +58,46 @@ class FocusItemUpdate(BaseModel):
 
 class TagAttach(BaseModel):
     name: str = Field(min_length=1, max_length=40)
+
+
+class TaskOut(BaseModel):
+    id: int
+    title: str
+    completed: bool
+    position: int
+    tags: list[TagOut]
+    created_at: str
+    updated_at: str
+
+
+class TasksOut(BaseModel):
+    items: list[TaskOut]
+
+
+class TaskCreate(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    tags: list[str] = Field(default_factory=list)
+
+    @field_validator("title")
+    @classmethod
+    def title_must_not_be_blank(cls, value: str) -> str:
+        title = value.strip()
+        if not title:
+            raise ValueError("Title cannot be empty.")
+        return title
+
+
+class TaskUpdate(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    completed: bool | None = None
+    tags: list[str] | None = None
+
+    @field_validator("title")
+    @classmethod
+    def title_must_not_be_blank(cls, value: str | None) -> str | None:
+        if value is None:
+            return value
+        title = value.strip()
+        if not title:
+            raise ValueError("Title cannot be empty.")
+        return title

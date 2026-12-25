@@ -1,8 +1,8 @@
 # Architecture
 
-ProjectOS is a local-first personal command center. This document describes the slice that exists now: the **Today** home view, its daily focus list, and tags.
+ProjectOS is a local-first personal command center. This document describes the slice that exists now: the **Today** home view, its daily focus list, the **Tasks** list, and tags.
 
-Later modules (Tasks, Notes, Links, Search) are not implemented. The folders and schema are shaped so those modules can be added without rewriting Today.
+Later modules (Notes, Links, Search) are not implemented. The folders and schema are shaped so those modules can be added without rewriting Today or Tasks.
 
 ## What runs where
 
@@ -35,31 +35,41 @@ backend/
     schemas.py       request and response models
     routes/
       today.py       Today endpoints
+      tasks.py       Tasks endpoints
   tests/             API and tag tests
   data/              SQLite file (created at runtime)
 
 frontend/
   src/
-    App.tsx          renders Today
+    App.tsx          navigation and which page to show
     TodayPage.tsx    Today screen
-    api.ts           fetch wrappers for the Today API
+    TasksPage.tsx    Tasks screen
+    api.ts           fetch wrappers for the Today and Tasks APIs
     types.ts         TypeScript shapes matching the API
     localDate.ts     browser-local YYYY-MM-DD
 ```
 
 When a later module is built, it should get its own route file under `backend/app/routes/`, its own tables in `schema.sql`, and its own page under `frontend/src/`. Shared tag helpers stay in `backend/app/tags.py`.
 
+## Navigation
+
+The React app has two pages. Today is the default. Tasks is at `#/tasks`. The hash is enough for this local app: there is no client-side router, and a reload of `#/tasks` opens Tasks again. Switching pages does not change the API; each page loads its own list.
+
 ## Data model
 
-Three tables exist today.
+Five tables exist today.
 
 **`focus_items`** is the daily focus list. Each row has a title, a calendar `focus_date` (`YYYY-MM-DD`), a completed flag, and a position on that day.
+
+**`tasks`** is the standing task list. Each row has a title, a completed flag, and a position. A task is not tied to a calendar day.
 
 **`tags`** is the shared tag vocabulary. Each row stores the display `name` and a Unicode casefolded `name_key`. Identity uses `name_key`, so `Project` and `project` are the same tag, and so are `École` and `école`. The first spelling that is stored is kept.
 
 **`focus_item_tags`** links a focus item to tags. One item can have many tags, and one tag can sit on many items.
 
-Later modules should add their own item tables and their own junction tables, for example `task_tags`, `note_tags`, and `link_tags`, all pointing at `tags`. Search can then look across those tables. Those tables are not created yet.
+**`task_tags`** links a task to the same `tags` table. A tag created on Today can be reused on a task, and the other way around.
+
+Later modules should add their own item tables and their own junction tables, for example `note_tags` and `link_tags`, all pointing at `tags`. Search can then look across those tables. Those tables are not created yet.
 
 ## How a Today action moves
 
@@ -90,20 +100,49 @@ The API also accepts a missing date and uses the server's local date. The UI alw
 - Add: `POST /api/today/items/{id}/tags` with `{ name }`. Same get-or-create path as create.
 - Remove: `DELETE /api/today/items/{id}/tags/{tag_id}`. This deletes the junction row only.
 
-`GET /api/tags` returns the shared vocabulary. The Today form uses it as tag suggestions. Search is not built; this endpoint is only the tag list.
+`GET /api/tags` returns the shared vocabulary. The Today form and the Tasks form both use it as tag suggestions. Search is not built; this endpoint is only the tag list.
+
+## How a Tasks action moves
+
+### Load Tasks
+
+1. The Tasks page calls `GET /api/tasks` and `GET /api/tags`.
+2. FastAPI reads every `tasks` row, ordered by position, and for each task reads its tags through `task_tags`.
+3. The JSON response is `{ items }`. Each task includes its tag list.
+4. React renders the list. A reload repeats the same read, so the SQLite file is the source of truth.
+
+Tasks and Today lists stay separate. Creating a task does not add a focus item, and creating a focus item does not add a task.
+
+### Create a task
+
+1. The form posts `POST /api/tasks` with `{ title, tags }`.
+2. FastAPI inserts a `tasks` row at the next position.
+3. For each tag name, `tags.py` uses the same conflict-safe get-or-create path as Today, then inserts a `task_tags` row.
+4. The created task, including tags, is returned. The UI reloads Tasks from the API.
+
+### Edit, complete, or remove
+
+- Edit title or completed flag: `PATCH /api/tasks/{id}`.
+- Replace the whole tag set in the same PATCH by sending `tags`.
+- Remove: `DELETE /api/tasks/{id}`. SQLite `ON DELETE CASCADE` removes that task's `task_tags` rows. Unused tag names stay in `tags` so they can be reused.
+
+### Add or remove one tag
+
+- Add: `POST /api/tasks/{id}/tags` with `{ name }`. Same get-or-create path as create.
+- Remove: `DELETE /api/tasks/{id}/tags/{tag_id}`. This deletes the `task_tags` row only. The tag can still sit on a focus item.
 
 ## Request path inside the backend
 
-1. `main.py` starts FastAPI and calls `init_db()`, which runs `schema.sql` if the tables are missing.
+1. `main.py` starts FastAPI and calls `init_db()`, which runs `schema.sql` if the tables are missing. An existing Today database picks up the new `tasks` and `task_tags` tables on the next start. `migrate_tag_keys()` also upgrades an older `tags` table to Unicode `name_key` identity, remapping both `focus_item_tags` and `task_tags` when duplicate spellings are merged.
 2. Each request gets a SQLite connection from `get_db()`. Foreign keys are turned on, and WAL mode lets reads overlap. The connection commits if the handler succeeds and rolls back if it raises. Connections are opened with `check_same_thread=False` because FastAPI may open, use, and close a sync dependency on different worker threads. Each request still has its own connection.
-3. `routes/today.py` validates input with the models in `schemas.py`, then reads or writes SQLite.
-4. Tag rules live in `tags.py`, so later modules can attach the same names without copying that logic.
+3. `routes/today.py` and `routes/tasks.py` validate input with the models in `schemas.py`, then read or write SQLite.
+4. Tag rules live in `tags.py`. Today writes `focus_item_tags`; Tasks writes `task_tags`. Both attach names from the shared `tags` table.
 
 The database path is `backend/data/projectos.db`. Tests set `PROJECTOS_DB` to a temporary file so they do not touch the development database.
 
 ## What this slice does not do
 
-- No Tasks, Notes, Links, or Search UI or API
+- No Notes, Links, or Search UI or API
 - No accounts, sync, or hosted services
 - No automatic SQLite backups
 - No JSON export or import
