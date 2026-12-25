@@ -43,21 +43,44 @@ def _tag_columns(connection: sqlite3.Connection) -> set[str]:
     return {row["name"] for row in rows}
 
 
-def _merge_duplicate_tag(
-    connection: sqlite3.Connection, keep_id: int, drop_id: int
+def _table_exists(connection: sqlite3.Connection, name: str) -> bool:
+    row = connection.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+        (name,),
+    ).fetchone()
+    return row is not None
+
+
+def _remap_tag_links(
+    connection: sqlite3.Connection,
+    table: str,
+    owner_column: str,
+    keep_id: int,
+    drop_id: int,
 ) -> None:
+    if not _table_exists(connection, table):
+        return
     links = connection.execute(
-        "SELECT focus_item_id FROM focus_item_tags WHERE tag_id = ?",
+        f"SELECT {owner_column} FROM {table} WHERE tag_id = ?",
         (drop_id,),
     ).fetchall()
     for link in links:
         connection.execute(
-            """
-            INSERT OR IGNORE INTO focus_item_tags (focus_item_id, tag_id)
+            f"""
+            INSERT OR IGNORE INTO {table} ({owner_column}, tag_id)
             VALUES (?, ?)
             """,
-            (link["focus_item_id"], keep_id),
+            (link[owner_column], keep_id),
         )
+
+
+def _merge_duplicate_tag(
+    connection: sqlite3.Connection, keep_id: int, drop_id: int
+) -> None:
+    _remap_tag_links(
+        connection, "focus_item_tags", "focus_item_id", keep_id, drop_id
+    )
+    _remap_tag_links(connection, "task_tags", "task_id", keep_id, drop_id)
     connection.execute("DELETE FROM tags WHERE id = ?", (drop_id,))
 
 

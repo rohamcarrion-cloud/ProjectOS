@@ -116,7 +116,7 @@ export default function TodayPage() {
   const doneCount = items.length - openCount
 
   return (
-    <main className="page">
+    <>
       <header className="header">
         <p className="eyebrow">ProjectOS</p>
         <h1>Today</h1>
@@ -208,7 +208,7 @@ export default function TodayPage() {
           />
         ))}
       </ul>
-    </main>
+    </>
   )
 }
 
