@@ -7,11 +7,13 @@
 PRAGMA foreign_keys = ON;
 
 -- Shared vocabulary. Today uses this now; Tasks, Notes, and Links can reuse it.
+-- `name` is the spelling shown in the UI. `name_key` is the Unicode casefolded
+-- form used for identity, so École and école are the same tag.
 CREATE TABLE IF NOT EXISTS tags (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    name TEXT NOT NULL COLLATE NOCASE,
-    created_at TEXT NOT NULL,
-    UNIQUE (name)
+    name TEXT NOT NULL,
+    name_key TEXT NOT NULL UNIQUE,
+    created_at TEXT NOT NULL
 );
 
 -- Daily focus list. One row is one item on one calendar day.

@@ -8,7 +8,11 @@ import {
   removeTagFromItem,
   updateFocusItem,
 } from './api'
-import { formatDisplayDate, localToday } from './localDate'
+import {
+  formatDisplayDate,
+  localToday,
+  msUntilNextLocalMidnight,
+} from './localDate'
 import type { FocusItem, Tag } from './types'
 
 function parseTagInput(value: string): string[] {
@@ -19,7 +23,7 @@ function parseTagInput(value: string): string[] {
 }
 
 export default function TodayPage() {
-  const focusDate = localToday()
+  const [focusDate, setFocusDate] = useState(localToday)
   const [items, setItems] = useState<FocusItem[]>([])
   const [knownTags, setKnownTags] = useState<Tag[]>([])
   const [title, setTitle] = useState('')
@@ -28,11 +32,31 @@ export default function TodayPage() {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
-  async function reload() {
-    const [today, tags] = await Promise.all([fetchToday(focusDate), fetchTags()])
+  function refreshFocusDate() {
+    const today = localToday()
+    setFocusDate((current) => (current === today ? current : today))
+    return today
+  }
+
+  async function reload(date: string) {
+    const [today, tags] = await Promise.all([fetchToday(date), fetchTags()])
     setItems(today.items)
     setKnownTags(tags)
   }
+
+  useEffect(() => {
+    const timeoutId = window.setTimeout(
+      refreshFocusDate,
+      msUntilNextLocalMidnight(),
+    )
+    window.addEventListener('focus', refreshFocusDate)
+    document.addEventListener('visibilitychange', refreshFocusDate)
+    return () => {
+      window.clearTimeout(timeoutId)
+      window.removeEventListener('focus', refreshFocusDate)
+      document.removeEventListener('visibilitychange', refreshFocusDate)
+    }
+  }, [focusDate])
 
   useEffect(() => {
     let cancelled = false
@@ -60,12 +84,12 @@ export default function TodayPage() {
     }
   }, [focusDate])
 
-  async function run(action: () => Promise<void>) {
+  async function run(action: () => Promise<void>, date = focusDate) {
     setBusy(true)
     setError(null)
     try {
       await action()
-      await reload()
+      await reload(date)
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Something went wrong.')
     } finally {
@@ -80,11 +104,12 @@ export default function TodayPage() {
       setError('Write a focus item before adding it.')
       return
     }
+    const today = refreshFocusDate()
     await run(async () => {
-      await createFocusItem(focusDate, nextTitle, parseTagInput(newItemTags))
+      await createFocusItem(today, nextTitle, parseTagInput(newItemTags))
       setTitle('')
       setNewItemTags('')
-    })
+    }, today)
   }
 
   const openCount = items.filter((item) => !item.completed).length

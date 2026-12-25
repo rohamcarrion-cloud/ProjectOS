@@ -49,9 +49,10 @@ source .venv/bin/activate
 pytest
 ```
 
-Frontend typecheck and production build:
+Frontend date helpers, typecheck, and production build:
 
 ```bash
 cd frontend
+npm test
 npm run build
 ```

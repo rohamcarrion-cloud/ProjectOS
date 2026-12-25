@@ -55,7 +55,7 @@ Three tables exist today.
 
 **`focus_items`** is the daily focus list. Each row has a title, a calendar `focus_date` (`YYYY-MM-DD`), a completed flag, and a position on that day.
 
-**`tags`** is the shared tag vocabulary. Names are unique without regard to case, so `Project` and `project` are the same tag. The first spelling that is stored is kept.
+**`tags`** is the shared tag vocabulary. Each row stores the display `name` and a Unicode casefolded `name_key`. Identity uses `name_key`, so `Project` and `project` are the same tag, and so are `École` and `école`. The first spelling that is stored is kept.
 
 **`focus_item_tags`** links a focus item to tags. One item can have many tags, and one tag can sit on many items.
 
@@ -65,7 +65,7 @@ Later modules should add their own item tables and their own junction tables, fo
 
 ### Load Today
 
-1. The Today page reads the browser's local date and calls `GET /api/today?date=YYYY-MM-DD`.
+1. The Today page reads the browser's local date and calls `GET /api/today?date=YYYY-MM-DD`. If the page stays open past midnight, it refreshes that date on the next local midnight, on window focus, and again when a new item is submitted.
 2. FastAPI parses the date, reads `focus_items` for that day, and for each item reads its tags through `focus_item_tags`.
 3. The JSON response is `{ date, items }`. Each item includes its tag list.
 4. React renders the list. A reload repeats the same read, so the SQLite file is the source of truth.
@@ -76,7 +76,7 @@ The API also accepts a missing date and uses the server's local date. The UI alw
 
 1. The form posts `POST /api/today/items` with `{ title, date, tags }`.
 2. FastAPI inserts a `focus_items` row for that date.
-3. For each tag name, `tags.py` trims the name, reuses an existing `tags` row when the name matches, or inserts a new tag, then inserts a `focus_item_tags` row.
+3. For each tag name, `tags.py` trims the name, then inserts with `ON CONFLICT(name_key) DO NOTHING` and reads the row back. Two requests that create the same new tag both reuse that one row.
 4. The created item, including tags, is returned. The UI reloads Today from the API.
 
 ### Edit, complete, or remove

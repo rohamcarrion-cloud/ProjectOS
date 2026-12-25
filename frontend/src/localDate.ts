@@ -1,10 +1,19 @@
 /** Calendar date in the browser's local timezone, as YYYY-MM-DD. */
-export function localToday(): string {
-  const now = new Date()
+export function localToday(now = new Date()): string {
   const year = now.getFullYear()
   const month = String(now.getMonth() + 1).padStart(2, '0')
   const day = String(now.getDate()).padStart(2, '0')
   return `${year}-${month}-${day}`
+}
+
+/** Milliseconds until the next local midnight, at least one second. */
+export function msUntilNextLocalMidnight(now = new Date()): number {
+  const nextMidnight = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate() + 1,
+  )
+  return Math.max(nextMidnight.getTime() - now.getTime(), 1000)
 }
 
 export function formatDisplayDate(isoDate: string): string {

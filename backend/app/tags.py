@@ -29,30 +29,36 @@ def normalize_tag_name(raw: str) -> str:
     return name
 
 
+def tag_key(name: str) -> str:
+    """Unicode-aware identity key. Display spelling stays in `name`."""
+    return name.casefold()
+
+
 def get_or_create_tag(connection: sqlite3.Connection, raw_name: str) -> sqlite3.Row:
     name = normalize_tag_name(raw_name)
-    existing = connection.execute(
-        "SELECT id, name, created_at FROM tags WHERE name = ?",
-        (name,),
-    ).fetchone()
-    if existing is not None:
-        return existing
-
-    cursor = connection.execute(
-        "INSERT INTO tags (name, created_at) VALUES (?, ?)",
-        (name, utc_now()),
+    key = tag_key(name)
+    # Insert first and ignore a unique-key conflict. Two requests can both
+    # decide the tag is missing; the second insert then reuses the first row
+    # instead of raising IntegrityError.
+    connection.execute(
+        """
+        INSERT INTO tags (name, name_key, created_at)
+        VALUES (?, ?, ?)
+        ON CONFLICT(name_key) DO NOTHING
+        """,
+        (name, key, utc_now()),
     )
-    created = connection.execute(
-        "SELECT id, name, created_at FROM tags WHERE id = ?",
-        (cursor.lastrowid,),
+    existing = connection.execute(
+        "SELECT id, name, created_at FROM tags WHERE name_key = ?",
+        (key,),
     ).fetchone()
-    assert created is not None
-    return created
+    assert existing is not None
+    return existing
 
 
 def list_tags(connection: sqlite3.Connection) -> list[dict]:
     rows = connection.execute(
-        "SELECT id, name, created_at FROM tags ORDER BY name COLLATE NOCASE"
+        "SELECT id, name, created_at FROM tags ORDER BY name_key"
     ).fetchall()
     return [dict(row) for row in rows]
 
@@ -64,7 +70,7 @@ def tags_for_focus_item(connection: sqlite3.Connection, item_id: int) -> list[di
         FROM tags
         JOIN focus_item_tags ON focus_item_tags.tag_id = tags.id
         WHERE focus_item_tags.focus_item_id = ?
-        ORDER BY tags.name COLLATE NOCASE
+        ORDER BY tags.name_key
         """,
         (item_id,),
     ).fetchall()
@@ -96,12 +102,12 @@ def set_focus_item_tags(
     seen: set[str] = set()
     for raw_name in names:
         tag = attach_tag_to_focus_item(connection, item_id, raw_name)
-        key = tag["name"].casefold()
+        key = tag_key(tag["name"])
         if key in seen:
             continue
         seen.add(key)
         attached.append(tag)
-    attached.sort(key=lambda tag: tag["name"].casefold())
+    attached.sort(key=lambda tag: tag_key(tag["name"]))
     return attached
 
 

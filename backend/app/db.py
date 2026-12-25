@@ -11,6 +11,8 @@ import sqlite3
 from collections.abc import Iterator
 from pathlib import Path
 
+from app.tags import tag_key
+
 SCHEMA_PATH = Path(__file__).with_name("schema.sql")
 DEFAULT_DB_PATH = Path(__file__).resolve().parent.parent / "data" / "projectos.db"
 
@@ -36,10 +38,62 @@ def connect() -> sqlite3.Connection:
     return connection
 
 
+def _tag_columns(connection: sqlite3.Connection) -> set[str]:
+    rows = connection.execute("PRAGMA table_info(tags)").fetchall()
+    return {row["name"] for row in rows}
+
+
+def _merge_duplicate_tag(
+    connection: sqlite3.Connection, keep_id: int, drop_id: int
+) -> None:
+    links = connection.execute(
+        "SELECT focus_item_id FROM focus_item_tags WHERE tag_id = ?",
+        (drop_id,),
+    ).fetchall()
+    for link in links:
+        connection.execute(
+            """
+            INSERT OR IGNORE INTO focus_item_tags (focus_item_id, tag_id)
+            VALUES (?, ?)
+            """,
+            (link["focus_item_id"], keep_id),
+        )
+    connection.execute("DELETE FROM tags WHERE id = ?", (drop_id,))
+
+
+def migrate_tag_keys(connection: sqlite3.Connection) -> None:
+    """Add Unicode tag identity to databases created before name_key existed."""
+    columns = _tag_columns(connection)
+    if not columns or "name_key" in columns:
+        return
+
+    connection.execute("ALTER TABLE tags ADD COLUMN name_key TEXT")
+    rows = connection.execute(
+        "SELECT id, name FROM tags ORDER BY id"
+    ).fetchall()
+    kept_by_key: dict[str, int] = {}
+    for row in rows:
+        key = tag_key(row["name"])
+        existing_id = kept_by_key.get(key)
+        if existing_id is None:
+            kept_by_key[key] = row["id"]
+            connection.execute(
+                "UPDATE tags SET name_key = ? WHERE id = ?",
+                (key, row["id"]),
+            )
+            continue
+        _merge_duplicate_tag(connection, existing_id, row["id"])
+
+    connection.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_tags_name_key ON tags (name_key)"
+    )
+
+
 def init_db() -> None:
     schema = SCHEMA_PATH.read_text(encoding="utf-8")
     with connect() as connection:
         connection.executescript(schema)
+        migrate_tag_keys(connection)
         connection.commit()
 
 

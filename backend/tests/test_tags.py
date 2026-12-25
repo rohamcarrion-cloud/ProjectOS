@@ -1,5 +1,8 @@
 """Tests for shared tags and attaching them to focus items."""
 
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+
 from fastapi.testclient import TestClient
 
 
@@ -56,6 +59,67 @@ def test_same_tag_name_is_reused_case_insensitively(client: TestClient) -> None:
 
     listed = client.get(f"/api/today?date={TODAY}").json()["items"]
     assert listed[0]["tags"][0]["id"] == listed[1]["tags"][0]["id"]
+
+
+def test_unicode_tag_names_reuse_the_first_spelling(client: TestClient) -> None:
+    first = create_item(client, "First")
+    second = create_item(client, "Second")
+
+    client.post(f"/api/today/items/{first['id']}/tags", json={"name": "École"})
+    attached = client.post(
+        f"/api/today/items/{second['id']}/tags",
+        json={"name": "école"},
+    )
+    assert attached.status_code == 200
+    assert attached.json()["tags"] == [{"id": attached.json()["tags"][0]["id"], "name": "École"}]
+
+    tags = client.get("/api/tags").json()
+    assert len(tags) == 1
+    assert tags[0]["name"] == "École"
+
+    listed = client.get(f"/api/today?date={TODAY}").json()["items"]
+    assert listed[0]["tags"][0]["id"] == listed[1]["tags"][0]["id"]
+    assert [tag["name"] for tag in listed[0]["tags"]] == ["École"]
+    assert [tag["name"] for tag in listed[1]["tags"]] == ["École"]
+
+
+def test_replacing_tags_deduplicates_unicode_case(
+    client: TestClient,
+) -> None:
+    item = create_item(client)
+    updated = client.patch(
+        f"/api/today/items/{item['id']}",
+        json={"tags": ["École", "école"]},
+    )
+    assert updated.status_code == 200
+    assert [tag["name"] for tag in updated.json()["tags"]] == ["École"]
+
+
+def test_concurrent_tag_creation_reuses_one_row(client: TestClient, db_path) -> None:
+    from app.db import connect
+    from app.tags import get_or_create_tag
+
+    barrier = Barrier(2)
+
+    def create_shared_tag() -> tuple[int, str]:
+        connection = connect()
+        try:
+            barrier.wait(timeout=5)
+            tag = get_or_create_tag(connection, "shared")
+            connection.commit()
+            return tag["id"], tag["name"]
+        finally:
+            connection.close()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(lambda _: create_shared_tag(), range(2)))
+
+    assert results[0][0] == results[1][0]
+    assert {name for _, name in results} == {"shared"}
+
+    tags = client.get("/api/tags").json()
+    assert len(tags) == 1
+    assert tags[0]["name"] == "shared"
 
 
 def test_replacing_tags_on_edit(client: TestClient) -> None:
